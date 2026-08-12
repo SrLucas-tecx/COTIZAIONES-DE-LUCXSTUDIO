@@ -15,10 +15,10 @@ class CotizadorApp:
         frame_config.pack(fill="x", padx=10, pady=5)
 
         self.costo_metro = ttk.Entry(frame_config); self._add_field(frame_config, "Costo metro DTF", self.costo_metro, 0)
-        self.costo_rollo = ttk.Entry(frame_config); self._add_field(frame_config, "Costo por rollo", self.costo_rollo, 1)
+        self.metros_comprados = ttk.Entry(frame_config); self._add_field(frame_config, "Metros comprados (opcional)", self.metros_comprados, 1)
         self.ancho_rollo = ttk.Entry(frame_config); self._add_field(frame_config, "Ancho rollo (cm)", self.ancho_rollo, 2)
         self.largo_rollo = ttk.Entry(frame_config); self._add_field(frame_config, "Largo rollo (cm)", self.largo_rollo, 3)
-        self.merma = ttk.Entry(frame_config); self._add_field(frame_config, "Merma (%)", self.merma, 4)
+        self.merma = ttk.Entry(frame_config); self._add_field(frame_config, "Merma (%) opcional", self.merma, 4)
 
         # Entradas de prenda
         frame_inputs = ttk.LabelFrame(root, text="Datos de prenda")
@@ -31,11 +31,23 @@ class CotizadorApp:
         self.ancho = ttk.Entry(frame_inputs); self._add_field(frame_inputs, "Estampado ancho", self.ancho, 4)
         self.alto = ttk.Entry(frame_inputs); self._add_field(frame_inputs, "Estampado alto", self.alto, 5)
 
-        ttk.Button(frame_inputs, text="Agregar", command=self.agregar).grid(row=6, column=0, columnspan=2, pady=5)
+        # Tipo de ítem
+        ttk.Label(frame_inputs, text="Tipo de ítem").grid(row=6, column=0, sticky="w")
+        self.tipo = ttk.Combobox(frame_inputs, values=["estampado", "sticker"])
+        self.tipo.current(0)
+        self.tipo.grid(row=6, column=1, padx=5, pady=2)
+
+        # Talla
+        ttk.Label(frame_inputs, text="Talla").grid(row=7, column=0, sticky="w")
+        self.talla = ttk.Combobox(frame_inputs, values=["XS", "S", "M", "L", "XL"])
+        self.talla.current(2)  # por defecto "M"
+        self.talla.grid(row=7, column=1, padx=5, pady=2)
+
+        ttk.Button(frame_inputs, text="Agregar", command=self.agregar).grid(row=8, column=0, columnspan=2, pady=5)
 
         # Tabla
-        self.tabla = ttk.Treeview(root, columns=("Nombre","Cantidad","Costo","Precio","Ancho","Alto"), show="headings")
-        for c in ("Nombre","Cantidad","Costo","Precio","Ancho","Alto"):
+        self.tabla = ttk.Treeview(root, columns=("Nombre","Tipo","Talla","Cantidad","Costo","Precio","Ancho","Alto"), show="headings")
+        for c in ("Nombre","Tipo","Talla","Cantidad","Costo","Precio","Ancho","Alto"):
             self.tabla.heading(c, text=c)
         self.tabla.pack(fill="both", expand=True, padx=10, pady=5)
 
@@ -54,11 +66,12 @@ class CotizadorApp:
                 int(self.cantidad.get()),
                 float(self.costo.get()),
                 float(self.precio.get()),
-                [(float(self.ancho.get()), float(self.alto.get()))]
+                [(float(self.ancho.get()), float(self.alto.get()))],
+                tipo=self.tipo.get()
             )
-            self.tabla.insert("", "end", values=(p.nombre, p.cantidad, p.costo_prenda, p.precio_venta, self.ancho.get(), self.alto.get()))
-        except ValueError:
-            messagebox.showerror("Error", "Verifica los datos ingresados.")
+            self.tabla.insert("", "end", values=(p.nombre, p.tipo, self.talla.get(), p.cantidad, p.costo_prenda, p.precio_venta, self.ancho.get(), self.alto.get()))
+        except ValueError as e:
+            messagebox.showerror("Error", f"Datos inválidos: {e}")
 
     def eliminar(self):
         sel = self.tabla.selection()
@@ -71,22 +84,28 @@ class CotizadorApp:
 
     def calcular(self):
         try:
+            costo_metro = float(self.costo_metro.get())
+            metros_comprados = float(self.metros_comprados.get()) if self.metros_comprados.get() else None
+            ancho_rollo = float(self.ancho_rollo.get() or 58)
+            largo_rollo = float(self.largo_rollo.get() or 100)
+            merma = float(self.merma.get() or 0) / 100
+
             cotizacion = Cotizacion(
-                costo_metro=float(self.costo_metro.get()),
-                costo_rollo=float(self.costo_rollo.get() or 0),
-                ancho_rollo=float(self.ancho_rollo.get() or 58),
-                largo_rollo=float(self.largo_rollo.get() or 100),
-                merma=float(self.merma.get() or 0) / 100
+                costo_metro=costo_metro,
+                metros_comprados=metros_comprados,
+                ancho_rollo=ancho_rollo,
+                largo_rollo=largo_rollo,
+                merma=merma
             )
 
             for item in self.tabla.get_children():
-                nombre, cantidad, costo, precio, ancho, alto = self.tabla.item(item, "values")
-                p = Prenda(nombre, int(cantidad), float(costo), float(precio), [(float(ancho), float(alto))])
+                nombre, tipo, talla, cantidad, costo, precio, ancho, alto = self.tabla.item(item, "values")
+                p = Prenda(nombre, int(cantidad), float(costo), float(precio), [(float(ancho), float(alto))], tipo=tipo)
                 cotizacion.agregar_prenda(p)
 
             resultados, costo_total, venta_total, ganancia = cotizacion.calcular()
             texto = f"Costo total: {dinero(costo_total)}\nVenta total: {dinero(venta_total)}\nGanancia: {dinero(ganancia)}"
             messagebox.showinfo("Resultado", texto)
 
-        except ValueError:
-            messagebox.showerror("Error", "Verifica que los campos de configuración tengan números válidos.")
+        except ValueError as e:
+            messagebox.showerror("Error", f"Configuración inválida: {e}")
